@@ -7,8 +7,8 @@
 </template>
 
 <script lang="ts">
-import * as firebase from 'firebase/app';
-import 'firebase/auth';
+import firebase from 'firebase/compat/app';
+import 'firebase/compat/auth';
 import { Component, Prop, Vue } from 'vue-property-decorator';
 
 const isMobile = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);

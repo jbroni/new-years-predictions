@@ -52,7 +52,7 @@ import { Question } from '@/interfaces/question';
 import { Year } from '@/interfaces/year';
 import { Component, Prop, Vue } from 'vue-property-decorator';
 
-import 'firebase/firestore';
+import 'firebase/compat/firestore';
 
 const years = db.collection('years');
 
