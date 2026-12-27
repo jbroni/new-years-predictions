@@ -7,7 +7,7 @@
 
     <div class="leaderboard">
       <div
-        v-for="(participant, index) in participantsSortedByBest"
+        v-for="({ participant, correct, yes, tied }, index) in standings"
         :key="participant.id"
         class="lb-row"
         :class="{ selected: isSelected(participant), leader: index === 0 }"
@@ -21,17 +21,46 @@
             :style="{ width: percentCorrect(participant) + '%' }"
           ></span>
         </span>
-        <span class="lb-score">{{ correctAnswers(participant) }}</span>
+        <span class="lb-yes" :class="{ tied }">{{ yes }} ja</span>
+        <span class="lb-score">{{ correct }}</span>
       </div>
-      <div class="lb-hint">Tryk p&aring; et navn for at se svarene</div>
+      <div class="lb-hint">
+        {{ hint }}<br />
+        Ved pointlighed afg&oslash;r flest ja-svar
+      </div>
     </div>
 
-    <div v-if="selectedParticipant" class="answers-header">
+    <div v-if="isDesktop && selectedParticipant" class="view-toggle">
+      <button
+        type="button"
+        :aria-pressed="String(!compareAll)"
+        @click="compareAll = false"
+      >
+        &Eacute;n deltager
+      </button>
+      <button
+        type="button"
+        :aria-pressed="String(compareAll)"
+        @click="compareAll = true"
+      >
+        Alle deltagere
+      </button>
+    </div>
+
+    <Comparison
+      v-if="showComparison"
+      v-bind:questions="questions"
+      v-bind:standings="standings"
+      v-bind:selectedId="selectedParticipant.id"
+      @select="participantChanged"
+    />
+
+    <div v-if="showSingle" class="answers-header">
       <span class="answers-title">{{ possessive }} svar</span>
       <span class="answers-total">{{ totalLine }}</span>
     </div>
 
-    <div v-if="selectedParticipant" class="answers-table">
+    <div v-if="showSingle" class="answers-table">
       <div class="table-header-row">
         <span></span> <span></span> <span class="col-label">UDFALD</span>
         <span class="col-label col-answer-label">{{ selectedUpper }}</span>
@@ -51,7 +80,7 @@
       </div>
     </div>
 
-    <div v-if="selectedParticipant" class="table-footer">
+    <div v-if="showSingle" class="table-footer">
       <span>{{ determinedOutcome }} af {{ questions.length }} afgjort</span>
       <span class="footer-total">{{ totalLine }}</span>
     </div>
@@ -60,14 +89,17 @@
 
 <script lang="ts">
 import Answer from '@/components/answers/Answer.vue';
+import Comparison from '@/components/Comparison.vue';
 import Outcome from '@/components/outcomes/Outcome.vue';
 import { Participant } from '@/interfaces/participant';
 import { Question } from '@/interfaces/question';
+import { Standing } from '@/interfaces/standing';
 import { Component, Prop, Vue, Watch } from 'vue-property-decorator';
 import { find, first, isEmpty } from 'lodash';
 
 @Component({
   components: {
+    Comparison,
     Outcome,
     Answer
   }
@@ -88,6 +120,35 @@ export default class Predictions extends Vue {
       }
       return this.correctYesAnswers(b) - this.correctYesAnswers(a);
     });
+  }
+
+  public get standings(): Standing[] {
+    const rows = this.participantsSortedByBest.map(participant => ({
+      participant,
+      correct: this.correctAnswers(participant),
+      yes: this.yesPredictions(participant)
+    }));
+    // Before anything is decided everyone shares 0 points; that is not a tie.
+    return rows.map(row => ({
+      ...row,
+      tied:
+        this.determinedOutcome > 0 &&
+        rows.filter(other => other.correct === row.correct).length > 1
+    }));
+  }
+
+  public get showComparison(): boolean {
+    return this.compareAll && this.isDesktop && !!this.selectedParticipant;
+  }
+
+  public get showSingle(): boolean {
+    return !this.showComparison && !!this.selectedParticipant;
+  }
+
+  public get hint(): string {
+    return this.showComparison
+      ? 'Tryk på et navn for at fremhæve svarene'
+      : 'Tryk på et navn for at se svarene';
   }
 
   public get determinedOutcome(): number {
@@ -128,6 +189,20 @@ export default class Predictions extends Vue {
   @Prop() private participants!: Participant[];
   private selectedParticipant: Participant | null = null;
   private selectedParticipantKey = 'selectedParticipant';
+  private compareAll: boolean = false;
+  private desktopQuery: MediaQueryList = window.matchMedia(
+    '(min-width: 900px)'
+  );
+  private isDesktop: boolean = false;
+
+  public created(): void {
+    this.updateIsDesktop();
+    this.desktopQuery.addEventListener('change', this.updateIsDesktop);
+  }
+
+  public beforeDestroy(): void {
+    this.desktopQuery.removeEventListener('change', this.updateIsDesktop);
+  }
 
   @Watch('participants', { immediate: true })
   public onParticipantsChanged(): void {
@@ -186,6 +261,10 @@ export default class Predictions extends Vue {
   public participantChanged(participant: Participant): void {
     window.localStorage.setItem(this.selectedParticipantKey, participant.id);
     this.selectedParticipant = participant;
+  }
+
+  private updateIsDesktop(): void {
+    this.isDesktop = this.desktopQuery.matches;
   }
 }
 </script>
@@ -286,6 +365,20 @@ export default class Predictions extends Vue {
   }
 }
 
+.lb-yes {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  width: 34px;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+
+  &.tied {
+    color: var(--color-text);
+    font-weight: 600;
+  }
+}
+
 .lb-score {
   font-size: 15px;
   font-weight: 600;
@@ -304,6 +397,34 @@ export default class Predictions extends Vue {
   color: var(--color-text-faint);
   padding: 8px 2px 0;
   text-align: center;
+}
+
+.view-toggle {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px 0 0;
+
+  button {
+    padding: 4px 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    font: inherit;
+    font-size: 13.5px;
+    color: var(--color-text-muted);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--color-text);
+    }
+
+    &[aria-pressed='true'] {
+      color: var(--color-text);
+      font-weight: 600;
+      border-bottom-color: var(--color-gold);
+    }
+  }
 }
 
 .answers-header {

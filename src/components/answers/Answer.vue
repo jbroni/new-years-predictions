@@ -7,10 +7,13 @@ import { Component, Prop, Vue } from 'vue-property-decorator';
 
 @Component
 export default class Answer extends Vue {
-  @Prop() private answer!: boolean;
+  @Prop() private answer?: boolean;
   @Prop() private outcome!: number;
 
   get label(): string {
+    if (this.answer === undefined) {
+      return '—';
+    }
     const base = this.answer ? 'Ja' : 'Nej';
     if (this.outcome === -1) {
       return base;
@@ -20,7 +23,7 @@ export default class Answer extends Vue {
   }
 
   get stateClass(): string {
-    if (this.outcome === -1) {
+    if (this.answer === undefined || this.outcome === -1) {
       return 'unknown';
     }
     const correct = this.answer ? this.outcome === 1 : this.outcome === 0;
