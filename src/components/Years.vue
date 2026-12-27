@@ -10,7 +10,7 @@ import { db } from '@/db';
 import { Year } from '@/interfaces/year';
 import { Component, Vue } from 'vue-property-decorator';
 
-import 'firebase/firestore';
+import 'firebase/compat/firestore';
 
 @Component({
   components: {

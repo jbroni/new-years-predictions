@@ -91,7 +91,7 @@ import { Participant } from '@/interfaces/participant';
 import { Question } from '@/interfaces/question';
 import { Component, Prop, Vue } from 'vue-property-decorator';
 
-import 'firebase/firestore';
+import 'firebase/compat/firestore';
 
 const years = db.collection('years');
 
