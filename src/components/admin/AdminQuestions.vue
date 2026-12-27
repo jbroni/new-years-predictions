@@ -22,6 +22,23 @@
     </div>
 
     <template v-else>
+      <div v-if="undeterminedCount > 0" class="year-status">
+        <span v-if="closed">
+          Året er afsluttet og tæller med i statistikken. Uafgjorte spørgsmål:
+          {{ undeterminedCount }}.
+        </span>
+        <span v-else>
+          Året tæller ikke med i statistikken endnu. Uafgjorte spørgsmål:
+          {{ undeterminedCount }}.
+        </span>
+        <button
+          class="btn small"
+          :disabled="saving || (!closed && !canClose)"
+          @click="setClosed(!closed)"
+        >
+          {{ closed ? 'Genåbn året' : 'Afslut året alligevel' }}
+        </button>
+      </div>
       <p v-if="hasPredictions" class="hint">
         Spørgsmål kan ikke slettes, når der er indtastet forudsigelser, da det
         vil forskyde svarene. Nye spørgsmål kan stadig tilføjes sidst.
@@ -89,6 +106,7 @@
 import { db } from '@/db';
 import { Participant } from '@/interfaces/participant';
 import { Question } from '@/interfaces/question';
+import { determinedCount } from '@/scoring';
 import { Component, Prop, Vue } from 'vue-property-decorator';
 
 import 'firebase/compat/firestore';
@@ -113,6 +131,7 @@ export function questionId(n: number): string {
 @Component
 export default class AdminQuestions extends Vue {
   @Prop({ required: true }) private yearId!: string;
+  @Prop({ required: true }) private closed!: boolean;
   @Prop({ required: true }) private questions!: Question[];
   @Prop({ required: true }) private participants!: Participant[];
 
@@ -134,6 +153,14 @@ export default class AdminQuestions extends Vue {
     return this.participants.some(
       p => Array.isArray(p.predictions) && p.predictions.length > 0
     );
+  }
+
+  public get undeterminedCount(): number {
+    return this.questions.length - determinedCount(this.questions);
+  }
+
+  public get canClose(): boolean {
+    return determinedCount(this.questions) > 0;
   }
 
   private get questionsRef() {
@@ -188,6 +215,11 @@ export default class AdminQuestions extends Vue {
     );
   }
 
+  /** A closed year counts in the statistics despite undetermined outcomes. */
+  public async setClosed(closed: boolean): Promise<void> {
+    await this.run(() => years.doc(this.yearId).update({ closed }));
+  }
+
   public async deleteQuestion(question: Question): Promise<void> {
     this.confirmDeleteId = '';
     if (this.hasPredictions) {
@@ -223,6 +255,23 @@ export default class AdminQuestions extends Vue {
 .bulk-textarea {
   width: 100%;
   resize: vertical;
+}
+
+.year-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  font-size: 0.9em;
+  text-align: left;
+
+  span {
+    flex: 1 1 240px;
+  }
 }
 
 .question-input {

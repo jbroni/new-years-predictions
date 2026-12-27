@@ -42,6 +42,7 @@
           <AdminQuestions
             v-if="activeTab === 'questions'"
             :yearId="selectedYearId"
+            :closed="selectedYearClosed"
             :questions="questions"
             :participants="participants"
           />
@@ -156,6 +157,11 @@ export default class Admin extends Vue {
     if (this.unsubscribeAuth) {
       this.unsubscribeAuth();
     }
+  }
+
+  public get selectedYearClosed(): boolean {
+    const year = this.years.find(({ id }) => id === this.selectedYearId);
+    return !!year && !!year.closed;
   }
 
   public get suggestedYearId(): string {
