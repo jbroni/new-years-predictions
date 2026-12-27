@@ -31,11 +31,11 @@ Vue 2 SPA with Vuefire for real-time Firestore data binding. No Vuex — all sta
 
 **Firestore schema:**
 ```
-years/{yearId}/
+years/{yearId} → { closed?: boolean }
   questions/{id}  → { question: string, outcome: 1 | 0 | -1 }
   participants/{id} → { id: string, name: string, predictions: boolean[] }
 ```
-`outcome: -1` means undetermined. `predictions[i]` maps to `questions[i]`.
+`outcome: -1` means undetermined. `closed: true` (set on the admin page) marks a year as finished even though some outcomes stay undetermined. `predictions[i]` maps to `questions[i]`.
 
 **Components:** Vue class-based components using `vue-class-component` and `vue-property-decorator`. Vuefire bindings use the `@firestore` decorator.
 
@@ -43,4 +43,4 @@ years/{yearId}/
 
 **Scoring:** `src/scoring.ts` holds the shared scoring and ranking rules (correct answers, then yes answers, then correct yes answers), used by both the year page and the statistics.
 
-**Statistics:** `Stats.vue` fetches all years once and passes them to the pure `buildStats()` in `src/stats.ts`; the components in `src/components/stats/` only display its result. Years with any undetermined outcome are shown in the year grid but count towards nothing else.
+**Statistics:** `Stats.vue` fetches all years once and passes them to the pure `buildStats()` in `src/stats.ts`; the components in `src/components/stats/` only display its result. Years with any undetermined outcome are shown in the year grid but count towards nothing else, unless the year is `closed`; then it counts, with its undetermined questions left out of the scores and question lists.

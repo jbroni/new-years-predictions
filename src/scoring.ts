@@ -29,8 +29,12 @@ export function correctYesAnswers(
   ).length;
 }
 
+export function isDetermined(question: Question): boolean {
+  return question.outcome !== -1;
+}
+
 export function determinedCount(questions: Question[]): number {
-  return (questions || []).filter(question => question.outcome !== -1).length;
+  return (questions || []).filter(isDetermined).length;
 }
 
 /** Everything the ranking looks at, in order of importance. */

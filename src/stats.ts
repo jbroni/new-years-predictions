@@ -6,6 +6,7 @@ import {
   correctAnswers,
   determinedCount,
   isCorrect,
+  isDetermined,
   Score,
   scoreOf,
   yesPredictions
@@ -90,8 +91,8 @@ export interface LoneWolfRow extends Player {
 export interface GroupYear {
   yearId: string;
   correct: number;
-  questionCount: number;
-  split: number; // questions without a majority
+  determined: number;
+  split: number; // determined questions without a majority
   place: number;
 }
 
@@ -125,6 +126,7 @@ interface Result {
 interface YearResult {
   year: Year;
   finished: boolean;
+  determined: number;
   results: Result[];
 }
 
@@ -159,7 +161,7 @@ export function buildStats(years: Year[]): Stats {
           ({ year }) => year.questions.filter(q => q.outcome === 1).length
         )
       ),
-      sum(finished.map(({ year }) => year.questions.length))
+      sum(finished.map(({ determined }) => determined))
     ),
     questionLists: buildQuestionLists(finished),
     headToHead: buildHeadToHead(leaderboard, finished),
@@ -182,8 +184,10 @@ export function buildStats(years: Year[]): Stats {
 
 function toYearResult(year: Year): YearResult {
   const { questions } = year;
+  const determined = determinedCount(questions);
+  // A closed year counts even if some questions were never settled.
   const finished =
-    questions.length > 0 && determinedCount(questions) === questions.length;
+    determined > 0 && (!!year.closed || determined === questions.length);
   const ranked = year.participants
     .filter(p => Array.isArray(p.predictions) && p.predictions.length > 0)
     .sort((a, b) => compareParticipants(a, b, questions));
@@ -195,6 +199,7 @@ function toYearResult(year: Year): YearResult {
   return {
     year,
     finished,
+    determined,
     results: ranked.map(player => ({
       player,
       correct: correctAnswers(player, questions),
@@ -243,17 +248,22 @@ function buildLeaderboard(
 function buildGrid(leaderboard: LeaderboardRow[], all: YearResult[]) {
   return all
     .filter(({ year }) => year.questions.length > 0)
-    .map(({ year, finished, results }) => ({
+    .map(({ year, finished, determined, results }) => ({
       yearId: year.id,
       finished,
-      determined: determinedCount(year.questions),
+      determined,
       questionCount: year.questions.length,
       cells: leaderboard.map(({ id }) => {
         const result = results.find(({ player }) => player.id === id);
         return {
           playerId: id,
           correct: result ? result.correct : null,
-          percent: result ? percent(result.correct, year.questions.length) : 0,
+          percent: result
+            ? percent(
+                result.correct,
+                finished ? determined : year.questions.length
+              )
+            : 0,
           won: !!result && result.won,
           last: !!result && result.last
         };
@@ -317,12 +327,12 @@ function scoresWhere(
   finished: YearResult[],
   matches: (result: Result) => boolean
 ): Candidate[] {
-  return finished.flatMap(({ year, results }) =>
+  return finished.flatMap(({ year, determined, results }) =>
     results.filter(matches).map(({ player, correct }) => ({
       name: player.name,
       detail: year.id,
       value: correct,
-      label: `${correct} af ${year.questions.length}`
+      label: `${correct} af ${determined}`
     }))
   );
 }
@@ -410,7 +420,7 @@ function buildQuestionLists(finished: YearResult[]): QuestionList[] {
           yearId: year.id,
           question: question.question,
           correct: answers.filter(answer => isCorrect(answer, question)).length,
-          answers: answers.length
+          answers: isDetermined(question) ? answers.length : 0
         };
       })
     )
@@ -525,11 +535,13 @@ function findWolfMoments(finished: YearResult[]): WolfMoment[] {
 /**
  * Lets the majority answer play along as if it were a participant. A split vote
  * counts as half a yes and half a no, so it always earns half a point.
+ * Undetermined questions only count towards the yes answers, as they do for
+ * the participants.
  */
 function buildGroup(finished: YearResult[]): GroupStats {
   const years = finished
     .filter(({ results }) => results.length > 0)
-    .map(({ year, results }) => {
+    .map(({ year, determined, results }) => {
       const score: Score = { correct: 0, yes: 0, correctYes: 0 };
       let split = 0;
       year.questions.forEach((question, index) => {
@@ -540,8 +552,11 @@ function buildGroup(finished: YearResult[]): GroupStats {
         const noVotes = answers.length - yesVotes;
         const isSplit = yesVotes === noVotes;
         const yes = isSplit ? 0.5 : yesVotes > noVotes ? 1 : 0;
-        split += isSplit ? 1 : 0;
         score.yes += yes;
+        if (!isDetermined(question)) {
+          return;
+        }
+        split += isSplit ? 1 : 0;
         score.correct += question.outcome === 1 ? yes : 1 - yes;
         score.correctYes += question.outcome === 1 ? yes : 0;
       });
@@ -552,7 +567,7 @@ function buildGroup(finished: YearResult[]): GroupStats {
       return {
         yearId: year.id,
         correct: score.correct,
-        questionCount: year.questions.length,
+        determined,
         split,
         place: better.length + 1
       };

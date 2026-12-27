@@ -20,7 +20,7 @@
           <th scope="row" class="year">{{ year.yearId }}</th>
           <td>
             {{ String(year.correct).replace('.', ',') }} af
-            {{ year.questionCount }}
+            {{ year.determined }}
           </td>
           <td>{{ year.split }}</td>
           <td :class="{ won: year.place === 1 }">

@@ -12,7 +12,7 @@
         Statistikken kunne ikke hentes. Prøv at genindlæse siden.
       </p>
       <p v-else-if="!hasFinishedYears" class="stats-message">
-        Statistikken kommer, når det første år er helt afgjort.
+        Statistikken kommer, når det første år er afsluttet.
       </p>
 
       <template v-if="hasFinishedYears">
