@@ -94,8 +94,14 @@ import Outcome from '@/components/outcomes/Outcome.vue';
 import { Participant } from '@/interfaces/participant';
 import { Question } from '@/interfaces/question';
 import { Standing } from '@/interfaces/standing';
+import {
+  compareParticipants,
+  correctAnswers,
+  determinedCount,
+  yesPredictions
+} from '@/scoring';
 import { Component, Prop, Vue, Watch } from 'vue-property-decorator';
-import { find, first, isEmpty } from 'lodash';
+import { find, first } from 'lodash';
 
 @Component({
   components: {
@@ -109,24 +115,16 @@ export default class Predictions extends Vue {
     if (!this.participants) {
       return [];
     }
-    return [...this.participants].sort((a, b) => {
-      const correctDiff = this.correctAnswers(b) - this.correctAnswers(a);
-      if (correctDiff !== 0) {
-        return correctDiff;
-      }
-      const yesDiff = this.yesPredictions(b) - this.yesPredictions(a);
-      if (yesDiff !== 0) {
-        return yesDiff;
-      }
-      return this.correctYesAnswers(b) - this.correctYesAnswers(a);
-    });
+    return [...this.participants].sort((a, b) =>
+      compareParticipants(a, b, this.questions)
+    );
   }
 
   public get standings(): Standing[] {
     const rows = this.participantsSortedByBest.map(participant => ({
       participant,
       correct: this.correctAnswers(participant),
-      yes: this.yesPredictions(participant)
+      yes: yesPredictions(participant)
     }));
     // Before anything is decided everyone shares 0 points; that is not a tie.
     return rows.map(row => ({
@@ -152,9 +150,7 @@ export default class Predictions extends Vue {
   }
 
   public get determinedOutcome(): number {
-    return this.questions
-      ? this.questions.filter(q => q.outcome !== -1).length
-      : 0;
+    return determinedCount(this.questions);
   }
 
   public get subtitle(): string {
@@ -219,27 +215,7 @@ export default class Predictions extends Vue {
   }
 
   public correctAnswers(participant: Participant): number {
-    if (isEmpty(this.questions)) {
-      return 0;
-    }
-    return participant.predictions.filter((prediction, index) =>
-      prediction
-        ? this.questions[index].outcome === 1
-        : this.questions[index].outcome === 0
-    ).length;
-  }
-
-  public yesPredictions(participant: Participant): number {
-    return participant.predictions.filter(prediction => prediction).length;
-  }
-
-  public correctYesAnswers(participant: Participant): number {
-    if (isEmpty(this.questions)) {
-      return 0;
-    }
-    return participant.predictions.filter(
-      (prediction, index) => prediction && this.questions[index].outcome === 1
-    ).length;
+    return correctAnswers(participant, this.questions);
   }
 
   public percentCorrect(participant: Participant): number {
@@ -270,28 +246,6 @@ export default class Predictions extends Vue {
 </script>
 
 <style lang="scss">
-.page-title {
-  text-align: center;
-  padding: 28px 0 8px;
-  border-bottom: 2px solid var(--color-border-strong);
-}
-
-.page-title h1 {
-  font-family: var(--font-serif);
-  font-weight: 500;
-  font-size: 34px;
-  line-height: 1.1;
-  margin: 0;
-  letter-spacing: -0.01em;
-}
-
-.page-subtitle {
-  font-size: 12px;
-  letter-spacing: 0.22em;
-  color: var(--color-text-muted);
-  margin-top: 8px;
-}
-
 .leaderboard {
   padding: 18px 0 6px;
 }

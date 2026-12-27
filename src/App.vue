@@ -48,4 +48,26 @@ html {
   box-sizing: border-box;
   text-align: left;
 }
+
+.page-title {
+  text-align: center;
+  padding: 28px 0 8px;
+  border-bottom: 2px solid var(--color-border-strong);
+}
+
+.page-title h1 {
+  font-family: var(--font-serif);
+  font-weight: 500;
+  font-size: 34px;
+  line-height: 1.1;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.page-subtitle {
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  color: var(--color-text-muted);
+  margin-top: 8px;
+}
 </style>

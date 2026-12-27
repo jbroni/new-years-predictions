@@ -21,13 +21,13 @@ The file `environments/firebase.ts` is not in the repo and must be created manua
 
 Vue 2 SPA with Vuefire for real-time Firestore data binding. No Vuex — all state lives in components or Firestore. Anonymous Firebase Auth is required before any route renders (enforced in the Vue Router `beforeEach` guard in `src/routes.ts`).
 
-**Routing:** `/years/` → year list, `/years/:year` → specific year, `/stats/` → charts.
+**Routing:** `/years/` → year list, `/years/:year` → specific year, `/stats/` → all-time statistics.
 
 **Component data flow:**
 - `Years.vue` binds the `years` Firestore collection and passes it to `YearSelector.vue`
 - `YearSelector.vue` reads the `:year` route param and passes the selected year ID to `Year.vue`
 - `Year.vue` binds `questions` and `participants` subcollections for that year and passes them to `Predictions.vue`
-- `Predictions.vue` contains the core scoring logic: calculates correct answer counts and renders the scoreboard and per-participant prediction table
+- `Predictions.vue` renders the scoreboard and per-participant prediction table
 
 **Firestore schema:**
 ```
@@ -41,4 +41,6 @@ years/{yearId}/
 
 **Persistence:** Selected participant is saved to `localStorage` in `Predictions.vue`.
 
-**Charts:** `Stats.vue` fetches all years and renders bar charts via chart.js + google-palette.
+**Scoring:** `src/scoring.ts` holds the shared scoring and ranking rules (correct answers, then yes answers, then correct yes answers), used by both the year page and the statistics.
+
+**Statistics:** `Stats.vue` fetches all years once and passes them to the pure `buildStats()` in `src/stats.ts`; the components in `src/components/stats/` only display its result. Years with any undetermined outcome are shown in the year grid but count towards nothing else.

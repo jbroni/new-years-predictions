@@ -1,186 +1,177 @@
 <template>
   <div id="stats" class="page">
     <TopBar v-bind:years="years" />
-    <h1>Statistik</h1>
+    <Loading v-if="loading" />
+    <template v-else>
+      <div class="page-title">
+        <h1>Statistik</h1>
+        <div v-if="subtitle" class="page-subtitle">{{ subtitle }}</div>
+      </div>
 
-    <canvas ref="totalPerYearChart"></canvas> <canvas ref="totalChart"></canvas>
+      <p v-if="failed" class="stats-message">
+        Statistikken kunne ikke hentes. Prøv at genindlæse siden.
+      </p>
+      <p v-else-if="!hasFinishedYears" class="stats-message">
+        Statistikken kommer, når det første år er helt afgjort.
+      </p>
+
+      <template v-if="hasFinishedYears">
+        <section>
+          <h2>Evig rangliste</h2>
+          <Leaderboard v-bind:rows="stats.leaderboard" />
+        </section>
+        <section>
+          <h2>Rekorder</h2>
+          <Records v-bind:records="stats.records" />
+        </section>
+      </template>
+
+      <section v-if="stats.grid.length">
+        <h2>År for år</h2>
+        <YearGrid v-bind:players="stats.leaderboard" v-bind:rows="stats.grid" />
+      </section>
+
+      <template v-if="hasFinishedYears">
+        <section v-if="stats.headToHead.length">
+          <h2>Indbyrdes opgør</h2>
+          <HeadToHead v-bind:rows="stats.headToHead" />
+        </section>
+        <section v-if="stats.group.years.length">
+          <h2>Flertallet som deltager</h2>
+          <GroupPlayer v-bind:group="stats.group" />
+        </section>
+        <section>
+          <h2>Optimister og pessimister</h2>
+          <YesShare
+            v-bind:rows="stats.yesShares"
+            v-bind:actual="stats.actualYesPercent"
+          />
+        </section>
+        <section v-if="stats.loneWolfQuestions.questions.length">
+          <h2>Ensomme ulve</h2>
+          <LoneWolves
+            v-bind:rows="stats.loneWolves"
+            v-bind:list="stats.loneWolfQuestions"
+          />
+        </section>
+        <section>
+          <h2>Spørgsmålene</h2>
+          <QuestionExtremes
+            v-for="list in stats.questionLists"
+            :key="list.title"
+            v-bind:list="list"
+          />
+        </section>
+      </template>
+    </template>
   </div>
 </template>
 
 <script lang="ts">
-import * as palette from 'google-palette';
-import { uniq } from 'lodash';
-
+import Loading from '@/components/Loading.vue';
+import GroupPlayer from '@/components/stats/GroupPlayer.vue';
+import HeadToHead from '@/components/stats/HeadToHead.vue';
+import Leaderboard from '@/components/stats/Leaderboard.vue';
+import LoneWolves from '@/components/stats/LoneWolves.vue';
+import QuestionExtremes from '@/components/stats/QuestionExtremes.vue';
+import Records from '@/components/stats/Records.vue';
+import YearGrid from '@/components/stats/YearGrid.vue';
+import YesShare from '@/components/stats/YesShare.vue';
 import TopBar from '@/components/TopBar.vue';
 import { db } from '@/db';
-import Chart from 'chart.js';
+import { Participant } from '@/interfaces/participant';
+import { Question } from '@/interfaces/question';
+import { Year } from '@/interfaces/year';
+import { buildStats, Stats as StatsResult } from '@/stats';
 import { Component, Vue } from 'vue-property-decorator';
 
-interface ParticipantScore {
-  name: string;
-  score: number;
-}
-
-interface YearlyTotal {
-  label: string;
-  participants: ParticipantScore[];
-}
-
 @Component({
-  data: () => {
-    return {
-      years: []
-    };
-  },
-  components: { TopBar },
-  firestore: {
-    years: db.collection('years')
+  components: {
+    GroupPlayer,
+    HeadToHead,
+    Leaderboard,
+    Loading,
+    LoneWolves,
+    QuestionExtremes,
+    Records,
+    TopBar,
+    YearGrid,
+    YesShare
   }
 })
 export default class Stats extends Vue {
-  public mounted(): void {
-    const yearsCollection = db.collection('years');
+  public years: Year[] = [];
+  public loading: boolean = true;
+  public failed: boolean = false;
 
-    yearsCollection
-      .get()
-      .then(result => {
-        return Promise.all(
-          result.docs.map(year =>
-            Promise.all([
-              Promise.resolve(year.id),
-              yearsCollection
-                .doc(year.id)
-                .collection('participants')
-                .get(),
-              yearsCollection
-                .doc(year.id)
-                .collection('questions')
-                .get()
-            ])
-          )
-        );
-      })
-      .then(results => {
-        return results.map(year => {
-          const questions = year[2].docs.map(doc => doc.data());
-
-          return {
-            label: year[0],
-            participants: year[1].docs.map(doc => {
-              const participant = doc.data();
-
-              return {
-                name: participant.name,
-                score: participant.predictions.reduce(
-                  (total: number, answer: boolean, currentIndex: number) =>
-                    isCorrect(answer, questions[currentIndex].outcome)
-                      ? total + 1
-                      : total,
-                  0
-                )
-              };
-            })
-          };
-        });
-      })
-      .then(totalsByYear => {
-        this.generateTotalPerYearChart(totalsByYear);
-        this.generateTotalChart(totalsByYear);
-      });
+  public get stats(): StatsResult {
+    return buildStats(this.years);
   }
 
-  private generateTotalPerYearChart(totalsByYear: YearlyTotal[]): void {
-    const context = this.$refs.totalPerYearChart as HTMLCanvasElement;
-
-    const totalPerYearChart = new Chart(context, {
-      type: 'bar',
-      data: generateChartData(totalsByYear),
-      options: {
-        title: {
-          display: true,
-          text: 'Rigtige svar per år'
-        },
-        scales: {
-          yAxes: [
-            {
-              ticks: {
-                min: 0,
-                max: 25
-              }
-            }
-          ]
-        }
-      }
-    });
+  public get hasFinishedYears(): boolean {
+    return this.stats.finishedYears.length > 0;
   }
 
-  private generateTotalChart(totalsByYear: YearlyTotal[]): void {
-    const context = this.$refs.totalChart as HTMLCanvasElement;
+  public get subtitle(): string {
+    const ids = this.stats.finishedYears;
+    if (!ids.length) {
+      return '';
+    }
+    const last = ids[ids.length - 1];
+    return `${ids.length} ÅR · ${ids.length > 1 ? `${ids[0]}–${last}` : last}`;
+  }
 
-    const totalChart = new Chart(context, {
-      type: 'bar',
-      data: generateChartData(totalsByYear),
-      options: {
-        title: {
-          display: true,
-          text: 'Rigtige svar i alt'
-        },
-        scales: {
-          yAxes: [
-            {
-              ticks: {
-                min: 0,
-                max: 25 * totalsByYear.length
-              },
-              stacked: true
-            }
-          ],
-          xAxes: [
-            {
-              stacked: true
-            }
-          ]
-        }
-      }
-    });
+  public async created(): Promise<void> {
+    document.title = 'Nytårsforudsigelser – Statistik';
+    try {
+      this.years = await fetchYears();
+    } catch (error) {
+      console.error('Unable to load statistics.', error);
+      this.failed = true;
+    } finally {
+      this.loading = false;
+    }
   }
 }
 
-function isCorrect(answer: boolean, outcome: number): boolean {
-  return answer ? outcome === 1 : outcome === 0;
-}
-
-function generateChartData(totalsByYear: YearlyTotal[]): Chart.ChartData {
-  const backgroundColors = palette('tol', totalsByYear.length);
-
-  const labels = getParticipantLabels(totalsByYear);
-
-  const datasets = totalsByYear.map((year, index) => {
-    return {
-      label: year.label,
-      backgroundColor: `#${backgroundColors[index]}`,
-      data: labels.map(label => {
-        const participant = year.participants.find(p => p.name === label);
-        return participant ? participant.score : 0;
-      })
-    };
-  });
-
-  return { labels, datasets };
-}
-
-function getParticipantLabels(totalsByYear: YearlyTotal[]): string[] {
-  return uniq(
-    totalsByYear
-      .flatMap(year => year.participants)
-      .map(participant => participant.name)
+async function fetchYears(): Promise<Year[]> {
+  const { docs } = await db.collection('years').get();
+  return Promise.all(
+    docs.map(async year => {
+      const [questions, participants] = await Promise.all([
+        year.ref.collection('questions').get(),
+        year.ref.collection('participants').get()
+      ]);
+      return {
+        id: year.id,
+        questions: questions.docs.map(
+          doc => ({ ...doc.data(), id: doc.id } as Question)
+        ),
+        participants: participants.docs.map(
+          doc => ({ ...doc.data(), id: doc.id } as Participant)
+        )
+      };
+    })
   );
 }
 </script>
 
-<style lang="scss">
-canvas {
-  margin: 0 auto;
-  max-width: 800px;
+<style lang="scss" scoped>
+section {
+  padding-top: 30px;
+}
+
+h2 {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 500;
+  margin: 0 0 8px;
+}
+
+.stats-message {
+  padding: 24px 0 0;
+  margin: 0;
+  text-align: center;
+  color: var(--color-text-muted);
 }
 </style>
