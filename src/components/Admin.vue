@@ -13,9 +13,53 @@
             {{ year.id }}
           </option>
         </select>
-        <button class="logout-button" @click="logout">Log ud</button>
+        <form class="new-year" @submit.prevent="createYear">
+          <input
+            v-model="newYearId"
+            class="text-input year-input"
+            inputmode="numeric"
+            :placeholder="suggestedYearId"
+          />
+          <button class="btn" :disabled="creatingYear">Nyt år</button>
+        </form>
+        <button class="btn logout-button" @click="logout">Log ud</button>
       </div>
-      <AdminQuestions v-if="selectedYearId" :yearId="selectedYearId" />
+      <p v-if="yearError" class="error">{{ yearError }}</p>
+      <template v-if="selectedYearId">
+        <div class="tabs">
+          <button
+            v-for="tab in tabs"
+            :key="tab.id"
+            class="tab"
+            :class="{ active: activeTab === tab.id }"
+            @click="activeTab = tab.id"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
+        <Loading v-if="yearLoading" inline />
+        <template v-else>
+          <AdminQuestions
+            v-if="activeTab === 'questions'"
+            :yearId="selectedYearId"
+            :questions="questions"
+            :participants="participants"
+          />
+          <AdminParticipants
+            v-if="activeTab === 'participants'"
+            :yearId="selectedYearId"
+            :years="years"
+            :questions="questions"
+            :participants="participants"
+          />
+          <AdminPredictions
+            v-if="activeTab === 'predictions'"
+            :yearId="selectedYearId"
+            :questions="questions"
+            :participants="participants"
+          />
+        </template>
+      </template>
     </div>
   </div>
 </template>
@@ -26,9 +70,14 @@ import 'firebase/auth';
 import 'firebase/firestore';
 
 import AdminLogin, { redirectMarker } from '@/components/admin/AdminLogin.vue';
+import AdminParticipants from '@/components/admin/AdminParticipants.vue';
+import AdminPredictions from '@/components/admin/AdminPredictions.vue';
 import AdminQuestions from '@/components/admin/AdminQuestions.vue';
+import Loading from '@/components/Loading.vue';
 import TopBar from '@/components/TopBar.vue';
 import { db } from '@/db';
+import { Participant } from '@/interfaces/participant';
+import { Question } from '@/interfaces/question';
 import { Year } from '@/interfaces/year';
 import { adminEmail } from '../../environments/firebase';
 import { Component, Vue } from 'vue-property-decorator';
@@ -39,16 +88,31 @@ import { Component, Vue } from 'vue-property-decorator';
       years: [],
       isEmailUser: false,
       loginError: '',
-      selectedYearId: ''
+      selectedYearId: '',
+      questions: [],
+      participants: [],
+      yearLoading: false,
+      activeTab: 'questions',
+      newYearId: '',
+      creatingYear: false,
+      yearError: ''
     };
   },
   components: {
     TopBar,
+    Loading,
     AdminLogin,
-    AdminQuestions
+    AdminQuestions,
+    AdminParticipants,
+    AdminPredictions
   },
   firestore: {
     years: db.collection('years')
+  },
+  watch: {
+    selectedYearId(this: Admin, yearId: string) {
+      this.bindYear(yearId);
+    }
   }
 })
 export default class Admin extends Vue {
@@ -56,6 +120,18 @@ export default class Admin extends Vue {
   private isEmailUser!: boolean;
   private loginError!: string;
   private selectedYearId!: string;
+  private questions!: Question[];
+  private participants!: Participant[];
+  private yearLoading!: boolean;
+  private activeTab!: string;
+  private newYearId!: string;
+  private creatingYear!: boolean;
+  private yearError!: string;
+  private tabs = [
+    { id: 'questions', label: 'Spørgsmål' },
+    { id: 'participants', label: 'Deltagere' },
+    { id: 'predictions', label: 'Forudsigelser' }
+  ];
   private unsubscribeAuth: (() => void) | null = null;
 
   public created(): void {
@@ -82,6 +158,58 @@ export default class Admin extends Vue {
     }
   }
 
+  public get suggestedYearId(): string {
+    const ids = this.years.map(year => parseInt(year.id, 10) || 0);
+    return ids.length
+      ? String(Math.max(...ids) + 1)
+      : String(new Date().getFullYear());
+  }
+
+  public async createYear(): Promise<void> {
+    const id = (this.newYearId.trim() || this.suggestedYearId).trim();
+    this.yearError = '';
+    if (!/^\d{4}$/.test(id)) {
+      this.yearError = 'Året skal være fire cifre.';
+      return;
+    }
+    if (this.years.some(year => year.id === id)) {
+      this.yearError = `${id} findes allerede.`;
+      return;
+    }
+    this.creatingYear = true;
+    try {
+      await db
+        .collection('years')
+        .doc(id)
+        .set({});
+      this.newYearId = '';
+      this.selectedYearId = id;
+      this.activeTab = 'questions';
+    } catch (e) {
+      this.yearError = `Kunne ikke oprette året: ${(e as Error).message}`;
+    } finally {
+      this.creatingYear = false;
+    }
+  }
+
+  public async bindYear(yearId: string): Promise<void> {
+    if (!yearId) {
+      return;
+    }
+    this.yearLoading = true;
+    const year = db.collection('years').doc(yearId);
+    try {
+      await Promise.all([
+        this.$bind('questions', year.collection('questions')),
+        this.$bind('participants', year.collection('participants'))
+      ]);
+    } finally {
+      if (yearId === this.selectedYearId) {
+        this.yearLoading = false;
+      }
+    }
+  }
+
   public async logout(): Promise<void> {
     await firebase.auth().signOut();
   }
@@ -89,6 +217,8 @@ export default class Admin extends Vue {
 </script>
 
 <style lang="scss" scoped>
+@use './admin/admin.scss';
+
 .admin-content {
   max-width: 700px;
   margin: 0 auto;
@@ -98,8 +228,42 @@ export default class Admin extends Vue {
 .admin-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 24px;
+}
+
+.new-year {
+  display: flex;
+  gap: 6px;
+}
+
+.year-input {
+  width: 80px;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--color-border-strong);
+}
+
+.tab {
+  padding: 8px 14px;
+  background: transparent;
+  color: var(--color-text-muted);
+  border: none;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  font-size: 1em;
+  cursor: pointer;
+
+  &.active {
+    color: var(--color-text);
+    font-weight: 600;
+    border-bottom-color: var(--color-border-strong);
+  }
 }
 
 .year-select {
@@ -113,16 +277,6 @@ export default class Admin extends Vue {
 }
 
 .logout-button {
-  padding: 8px 16px;
-  background: transparent;
-  color: var(--color-text);
-  border: 1px solid var(--color-border-strong);
-  border-radius: 4px;
-  font-size: 1em;
-  cursor: pointer;
-
-  &:hover {
-    background: var(--color-surface-alt);
-  }
+  margin-left: auto;
 }
 </style>
