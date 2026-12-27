@@ -1,0 +1,143 @@
+/* Shared form controls for the admin components. Import inside a scoped block. */
+
+.btn {
+  padding: 8px 16px;
+  background: transparent;
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
+  font-size: 1em;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--color-surface-alt);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  &.primary {
+    background: var(--color-border-strong);
+    color: var(--color-surface);
+
+    &:hover:not(:disabled) {
+      background: var(--color-text);
+      opacity: 0.85;
+    }
+  }
+
+  &.small {
+    padding: 4px 10px;
+    font-size: 0.9em;
+  }
+
+  &.danger {
+    color: var(--color-wrong);
+    border-color: var(--color-wrong);
+  }
+}
+
+.text-input {
+  padding: 8px 10px;
+  font-size: 1em;
+  font-family: inherit;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: 0.9em;
+  text-align: left;
+}
+
+.error {
+  color: var(--color-wrong);
+  text-align: left;
+}
+
+.toggle-buttons {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+
+  button {
+    padding: 4px 12px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: 4px;
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    cursor: pointer;
+    font-size: 0.9em;
+    transition: background 0.1s, color 0.1s, border-color 0.1s;
+
+    &:hover:not(.active) {
+      background: var(--color-surface-alt);
+      color: var(--color-text);
+    }
+
+    &.active {
+      font-weight: 700;
+    }
+
+    &.yes.active {
+      background: var(--color-correct-bg);
+      border-color: var(--color-correct);
+      color: var(--color-correct);
+    }
+
+    &.no.active {
+      background: var(--color-wrong-bg);
+      border-color: var(--color-wrong);
+      color: var(--color-wrong);
+    }
+
+    &.unknown.active {
+      background: var(--color-surface-alt);
+      border-color: var(--color-border-strong);
+      color: var(--color-text);
+    }
+  }
+}
+
+.admin-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.row-index {
+  font-weight: 600;
+  min-width: 24px;
+  text-align: right;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.row-main {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+
+.add-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+
+  .text-input {
+    flex: 1;
+    min-width: 0;
+  }
+}
