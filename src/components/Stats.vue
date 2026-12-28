@@ -144,6 +144,7 @@ async function fetchYears(): Promise<Year[]> {
       ]);
       return {
         id: year.id,
+        closed: !!year.data().closed,
         questions: questions.docs.map(
           doc => ({ ...doc.data(), id: doc.id } as Question)
         ),
